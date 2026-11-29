@@ -163,8 +163,10 @@ $r = RunInstall @('-NoTask', '-NoKey')
 Check '같은 폴더에 다시 설치(업데이트)는 그대로 된다' ($r.code -eq 0)
 [IO.File]::WriteAllText((Join-Path $inst 'my-notes.txt'), 'KEEP'); New-Item -ItemType Directory -Path (Join-Path $inst 'my-folder') -Force | Out-Null; [IO.File]::WriteAllText((Join-Path $inst 'my-folder\x.txt'), 'KEEP2')
 [IO.File]::WriteAllText((Join-Path $inst 'session-map.json'), '{}')
+[IO.File]::WriteAllText((Join-Path $inst 'keeper-health.json'), '{}')
 $null = & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $pl 'uninstall.ps1') -InstallDir $inst -HerdrHome $hh -TaskName $tn -RemoveData 2>&1
 Check '-RemoveData: 세션키퍼 파일·복구 기록은 지우고, 남의 파일·폴더는 그대로 두며 폴더도 남김' (-not (Test-Path (Join-Path $inst 'kit.env')) -and -not (Test-Path (Join-Path $inst 'session-map.json')) -and -not (Test-Path (Join-Path $inst 'lib')) -and (Test-Path (Join-Path $inst 'my-notes.txt')) -and (Test-Path (Join-Path $inst 'my-folder\x.txt')) -and (Test-Path $inst))
+Check '-RemoveData: 키퍼가 만든 상태 파일(keeper-health.json)도 지움' (-not (Test-Path (Join-Path $inst 'keeper-health.json')))
 
 Unregister-ScheduledTask -TaskName $tn -Confirm:$false -ErrorAction SilentlyContinue
 Remove-Item -LiteralPath $T -Recurse -Force -ErrorAction SilentlyContinue
