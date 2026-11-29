@@ -292,6 +292,13 @@ function Test-CodexTui($pi) {
     return $false
 }
 
+# 실행 명령에서 `codex resume <ID>` 의 ID 를 정해진 위치에서만 읽는다(질문 글 속의 같은 문구는 읽지 않는다). 없으면 ''.
+function Get-CodexLaunchSid([string]$Cmd) {
+    $id = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
+    $m = [regex]::Match("$Cmd", "(?i)^\s*(?:`"[^`"]+`"|[A-Za-z]:\\(?:(?!\.exe\s|\s-)[^`"])+?\.exe|\S+)(?:\s+(?:`"[^`"]*codex\.js`"|[^\s`"]*codex\.js))?\s+resume\s+(?:`"(?<id>$id)`"|(?<id>$id))(?=\s|`$)")
+    if ($m.Success) { return $m.Groups['id'].Value.ToLowerInvariant() }
+    return ''
+}
 # 셸 pid 아래(자식, 손자...)에서 Codex 대화창을 찾는다. 반환: @{ pid; created } 또는 $null (Get-ChildTable 이 먼저 불려 있어야 함)
 function Find-CodexUnder([int]$ShellPid, $Children) {
     $queue = New-Object System.Collections.Queue
@@ -659,6 +666,75 @@ function Invoke-HealthTick($State, [bool]$Suppress, [bool]$Recovering = $false, 
     } catch { try { Write-Log "인식률 점검 오류(감시는 계속): $($_.Exception.Message)" } catch {}; return $State }
 }
 # ---------------------------------------------------------------- Snapshot
+# ---------------------------------------------------------------- 복구 대장 (대화 ID 를 잃지 않기 위한 기록. 복구 판단에는 쓰지 않는다)
+# 기록 파일(session-map.json) 옆에 둔다 - 시험이 기록 파일을 임시 폴더로 바꾸면 대장도 함께 격리된다.
+function Get-SideFile([string]$Name) { return (Join-Path (Split-Path -Parent $MapFile) $Name) }
+$script:LedgerSeen = $null     # 대장에 이미 "기록" 줄이 있는 대화 ID
+$script:LedgerWarned = $false
+$script:RemovedNotes = @()     # 복구 창이 열린 뒤 목록에서 빠진 대화(요약에 보여 주기만 한다)
+function Get-IdSnapshot($Map) {
+    $out = @{}
+    foreach ($e in @($Map.Values)) { if ("$($e.sid)" -match $UuidRe) { $out["$($e.sid)"] = [pscustomobject]@{ addr = ("$($e.addr)" -replace '[\r\n|]', ' '); where = ("$($e.where)" -replace '[\r\n|]', ' '); tool = "$(Get-Prop $e 'tool' 'claude')"; sid = "$($e.sid)" } } }
+    return $out
+}
+function Get-ResumeCommandText($e) { return ('{0} {1}' -f $(if ($e.tool -eq 'codex') { 'codex resume' } else { 'claude --resume' }), $e.sid) }
+function Update-RecoveryLedger($Before, $After) {
+    $gone = @($Before.Keys | Where-Object { -not $After.ContainsKey($_) } | ForEach-Object { $Before[$_] })
+    foreach ($e in $gone) { $script:RemovedNotes = @(@($script:RemovedNotes) + [pscustomobject]@{ sid = $e.sid; addr = $e.addr; where = $e.where; tool = $e.tool; at = (Get-Date).ToString('HH:mm:ss') } | Select-Object -Last 200) }
+    try {
+        $path = Get-SideFile 'session-keeper.ledger.log'
+        if ((Test-Path -LiteralPath $path -PathType Leaf) -and (Get-Item -LiteralPath $path).Length -gt 1MB) { Move-Item -LiteralPath $path -Destination "$path.old" -Force -ErrorAction Stop; $script:LedgerSeen = $null }
+        if ($null -eq $script:LedgerSeen) {
+            $seenIds = @{}
+            if (Test-Path -LiteralPath $path -PathType Leaf) { foreach ($l in [IO.File]::ReadAllLines($path)) { if ($l -match '\| 기록 \| .* ([0-9a-f-]{36})$') { $seenIds[$Matches[1]] = $true } } }
+            $script:LedgerSeen = $seenIds
+        }
+        $new = @(); $newIds = @()
+        $all = @{}; foreach ($k in $Before.Keys) { $all[$k] = $Before[$k] }; foreach ($k in $After.Keys) { $all[$k] = $After[$k] }
+        foreach ($k in $all.Keys) { if (-not $script:LedgerSeen.ContainsKey($k)) { $e = $all[$k]; $new += ('{0:yyyy-MM-dd HH:mm:ss} | 기록 | {1} | {2} | {3}' -f (Get-Date), $e.addr, $e.where, (Get-ResumeCommandText $e)); $newIds += $k } }
+        foreach ($e in $gone) { $new += ('{0:yyyy-MM-dd HH:mm:ss} | 빠짐 | {1} | {2} | {3}' -f (Get-Date), $e.addr, $e.where, (Get-ResumeCommandText $e)) }
+        if ($new.Count -gt 0) { Add-Content -LiteralPath $path -Value $new -Encoding UTF8 -ErrorAction Stop }
+        foreach ($k in $newIds) { $script:LedgerSeen[$k] = $true }
+        $script:LedgerWarned = $false
+    } catch { if (-not $script:LedgerWarned) { $script:LedgerWarned = $true; Write-Log "복구 대장 저장 실패(감시는 계속): $($_.Exception.GetType().Name)" } }
+}
+# 지금 이 회차에 대화를 확정하지 못한 Codex 창을 알린다(경고만 - 대화를 추측해 연결하지 않고, 기록·복구 판단을 바꾸지 않는다).
+# 파일에는 창 주소와 이름만 적는다. 알림은 두 번 연속 남은 창이 있을 때, 1시간에 한 번까지.
+$script:UnrecStreak = @{}; $script:UnrecToastAt = $null; $script:UnrecSig = ''; $script:UnrecNow = 0
+function Update-CodexUnrecorded($Items) {
+    try {
+        $list = @($Items | Sort-Object { $_.addr })
+        $next = @{}; foreach ($i in $list) { $next[$i.addr] = 1 + [int]$script:UnrecStreak[$i.addr] }
+        $script:UnrecStreak = $next; $script:UnrecNow = $list.Count
+        $path = Get-SideFile 'session-keeper.codex-unrecorded.txt'
+        if ($list.Count -eq 0) { $script:UnrecSig = ''; if (Test-Path -LiteralPath $path -PathType Leaf) { Remove-Item -LiteralPath $path -Force -ErrorAction Stop }; return }
+        $sig = @($list | ForEach-Object { $_.addr }) -join ','
+        if ($sig -ne $script:UnrecSig -or -not (Test-Path -LiteralPath $path -PathType Leaf)) {
+            $out = @("대화를 확인할 수 없는 Codex 창 $($list.Count)개 (확인 시각 $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss'))",
+                '이 창들의 지금 대화는 새로 기록되지 않아 자동 복구에서 빠지거나 예전 대화로 복구될 수 있습니다. 대화를 추측해 연결하지 않습니다.', '')
+            $out += @($list | ForEach-Object { "  $($_.addr)  $("$($_.where)" -replace '[\r\n]', ' ')" })
+            [IO.File]::WriteAllText($path, (($out -join "`r`n") + "`r`n"), (New-Object Text.UTF8Encoding($true)))
+            if ($sig -ne $script:UnrecSig) { Write-Log "대화를 확인할 수 없는 Codex 창 $($list.Count)개: $sig" }
+            $script:UnrecSig = $sig
+        }
+        if (@($next.Values | Where-Object { $_ -ge 2 }).Count -gt 0 -and (-not $script:UnrecToastAt -or ((Get-Date) - $script:UnrecToastAt).TotalMinutes -ge 60)) {
+            $script:UnrecToastAt = Get-Date
+            $null = Show-Toast 'Herdr 세션키퍼: 기록 안 된 Codex 창' "대화를 확인할 수 없는 Codex 창 $($list.Count)개 - session-keeper.codex-unrecorded.txt 를 보세요."
+        }
+    } catch {}
+}
+# 루프 오류 한 줄: 메시지 + 파일 이름과 줄 번호. 경로는 따옴표·공백이 섞여 끝을 알 수 없으므로 경로가 시작되는 곳부터 메시지 끝까지 지운다.
+function Format-LoopError($Err) {
+    $msg = ("$($Err.Exception.Message)" -replace '[\r\n]+', ' ') -replace '(?:[A-Za-z]:[\\/]|\\\\|(?<![:\w])//[^/\s]|\.{1,2}[\\/]).*$', '<경로 생략>'
+    $at = ''
+    try { $ii = $Err.InvocationInfo; if ($ii -and $ii.ScriptName) { $at = " [$(Split-Path -Leaf $ii.ScriptName) 줄 $($ii.ScriptLineNumber)]" } } catch {}
+    try {
+        $fr = @("$($Err.ScriptStackTrace)" -split "`r?`n" | ForEach-Object { if ($_ -match '^at (?<f>[^,]+), .*: line (?<n>\d+)\s*$') { "$($Matches.f):$($Matches.n)" } } | Select-Object -First 4)
+        if ($fr.Count -gt 0) { $at += " 호출: $($fr -join ' < ')" }
+    } catch {}
+    return "$msg$at"
+}
+
 $script:CodexWarned = @{}
 function Invoke-Snapshot {
     $boot = Get-BootId
@@ -666,6 +742,7 @@ function Invoke-Snapshot {
     $ls = Invoke-HcJson @('ls')
     if (-not $ls) { return }                      # 코어가 아직 없으면 기록을 건드리지 않는다
     $map = Read-Map
+    $idsBefore = Get-IdSnapshot $map
     $sess = Get-ClaudeSessions
     # 탐지 실패 방어: Claude 프로세스는 떠 있는데 세션 파일을 하나도 못 읽었다면(폴더 이동/형식 변경 등)
     # "Claude 가 끝났다"고 오해해 기록을 지우지 않도록 이번 회차는 건드리지 않는다.
@@ -710,6 +787,7 @@ function Invoke-Snapshot {
         }
     }
     # Codex: 대화와 짝이 하나로 확정되면 기록. 확정이 안 되면(애매/아직 대화 없음) 새로 쓰지 않고, 이미 있던 기록은 그대로 둔다.
+    $pairs = @{}
     if ($codexTerms.Count -gt 0) {
         $pairs = Get-CodexPairs $codexTerms
         foreach ($a in @($codexTerms.Keys)) {
@@ -787,6 +865,8 @@ function Invoke-Snapshot {
         foreach ($k in $ks) { if ($k -ne $keep) { $map.Remove($k) } }
     }
     Save-Map $map
+    Update-RecoveryLedger $idsBefore (Get-IdSnapshot $map)
+    Update-CodexUnrecorded @($codexTerms.Keys | Where-Object { -not ($pairs[$_] -and $pairs[$_].status -eq 'ok') } | ForEach-Object { [pscustomobject]@{ addr = $_; where = "$($codexTerms[$_].g.labels.where)" } })
 }
 
 # ---------------------------------------------------------------- Recover
@@ -880,6 +960,23 @@ function Get-EntryDecision($e, [bool]$AllowCreate) {
         $ctx.LastLine = (Get-PromptLine $scr (Test-ShellIdle $g $snap.kids))
     }
     return (Get-Decision $e $g $ctx)
+}
+
+# Codex 화면이 지금 어떤 상태인지: 'ready'(입력창/작업 중) | 'blocked'(선택·승인 화면) | 'unknown'.
+# 화면 글자는 성공을 "막는" 근거로만 쓴다. 코덱스가 끝난 창에도 입력창 글자가 남아 있으므로, 맨 아래에 PS 프롬프트가 있으면 믿지 않는다(2026-11-27 실창에서 확인).
+function Get-CodexScreenState([string]$Screen) {
+    $lines = @("$Screen" -split "`r?`n" | Where-Object { $_.Trim() -and $_ -notmatch '^\[hc\]' } | Select-Object -Last 20)
+    $ready = -1; $blocked = -1
+    for ($i = 0; $i -lt $lines.Count; $i++) {
+        if ($lines[$i] -match '(?i)Ask Codex to do anything|\? for shortcuts|esc to interrupt') { $ready = $i }
+        if ($lines[$i] -match '(?i)Hooks need review|Trust all and continue|Continue without trusting|Do you trust|Update available|Update now|enter confirm|press enter to continue|Sign in with') { $blocked = $i }
+    }
+    if ($blocked -gt $ready) { return 'blocked' }
+    # 선택지·확인 안내 줄이 맨 아래 6줄에 있으면, 그 아래에 옛 입력창 안내 줄이 남아 있어도 선택 화면이다(틀려도 "확인 필요"로 낮아질 뿐이다)
+    if (@($lines | Select-Object -Last 6 | Where-Object { $_ -match '(?i)Trust all and continue|Continue without trusting|enter confirm|press enter to continue|Update now|Sign in with ChatGPT|Provide your own API key|Use an API key|Do you trust' }).Count -gt 0) { return 'blocked' }
+    if (@($lines | Select-Object -Last 6 | Where-Object { $_ -match '^PS [A-Za-z]:\\[^>]*>' }).Count -gt 0) { return 'unknown' }
+    if ($ready -ge 0 -and $ready -ge ($lines.Count - 6)) { return 'ready' }
+    return 'unknown'
 }
 
 # 한 창이 지금 복구 완료 상태인지 한 번 확인한다. 반환: 대화 정보(성공) | 'NOT-FOUND' | 'TEST-OK' | $null(아직)
@@ -1016,6 +1113,7 @@ function New-ResumeTab($e, [string]$boot) {
     $map = Read-Map
     if ($w -and $w -ne 'NOT-FOUND') {
         Write-Log "$($e.addr) -> $($o.terminal) 성공: 실행 확인"
+        $script:LastNewTab = "$($o.terminal)"
         if ($map.ContainsKey($e.addr)) { $map.Remove($e.addr) }
         if ($w -ne 'TEST-OK') {
             $map["$($o.terminal)"] = [pscustomobject]@{
@@ -1043,6 +1141,47 @@ $script:PrevInfo = ''
 
 function Set-Outcome([string]$Addr, [string]$Where, [string]$State, [string]$Detail) {
     $script:Outcome[$Addr] = [pscustomobject]@{ addr = $Addr; where = $Where; state = $State; detail = $Detail; at = (Get-Date).ToString('HH:mm:ss') }
+}
+# Codex 성공 항목은 "어느 창에서 어느 대화를 확인해야 하는지"를 결과에 적어 둔다(메모리에만 - 요약을 쓸 때 다시 확인).
+function Set-OutcomeProof([string]$Addr, [string]$Win, [string]$Sid) {
+    if ($script:Outcome.ContainsKey($Addr)) { Set-Prop $script:Outcome[$Addr] 'proofWin' $Win; Set-Prop $script:Outcome[$Addr] 'proofSid' $Sid }
+}
+# 복구 때의 "성공"은 프로그램이 뜬 것까지만 본 것이다(선택 화면에 멈춰도 성공이었다 - 2026-11-26 22:07).
+# 요약을 쓰기 직전에 Codex 성공 항목만 다시 보고, 열림을 확인하지 못하면 보고만 "확인 필요"(실패)로 낮춘다.
+# 기록·시도 횟수·재시도는 건드리지 않고 올리는 일도 없다. 아직 뜨는 중일 수 있는 것만 최대 $Passes 번까지 5초 간격으로 다시 본다.
+function Update-CodexOutcomeProof([int]$Passes = 5) {
+    if (-not $IsCodexTemplate) { return }
+    $left = @($script:Outcome.Values | Where-Object { $_.state -eq '성공' -and $_.PSObject.Properties['proofWin'] })
+    for ($pass = 1; $pass -le $Passes -and $left.Count -gt 0; $pass++) {
+        if ($pass -gt 1) { Start-Sleep -Seconds 5 }
+        $why = @{}; $again = @()
+        if ($script:AutoScope) { Set-Heartbeat }
+        try { $kids = Get-ChildTable } catch { $kids = @{} }
+        foreach ($r in $left) {
+            if ($script:AutoScope) { Set-Heartbeat }
+            $reason = 'unknown'
+            try {
+                $g = Invoke-HcJson @('get', $r.proofWin)
+                $cx = $null; if ($g -and $g.state -eq 'live') { $cx = Find-CodexInWindow $g $kids }
+                if (-not $cx) { $reason = 'noproc' }
+                elseif ((Get-CodexLaunchSid "$($cx.cmd)") -ne "$($r.proofSid)".ToLowerInvariant()) { $reason = 'otherid' }
+                else { $st = Get-CodexScreenState ((& hc read $r.proofWin --lines 25 2>$null) -join "`n"); $reason = $(if ($st -eq 'ready') { '' } else { $st }) }
+            } catch { $reason = 'unknown' }
+            if ($reason) { $why[$r.addr] = $reason; if ($reason -ne 'blocked' -and $reason -ne 'otherid' -and $pass -lt $Passes) { $again += $r } }
+        }
+        foreach ($r in $left) {
+            if (-not $why.ContainsKey($r.addr) -or @($again | Where-Object { $_.addr -eq $r.addr }).Count -gt 0) { continue }
+            $text = switch ($why[$r.addr]) {
+                'blocked' { '선택 화면에서 대기 중 - 그 창에서 직접 선택하세요. 다른 창에서 다시 열지 마세요' }
+                'noproc'  { '그 창에서 Codex 가 실행 중이 아님(복구 뒤 끝났을 수 있음) - session-keeper.ledger.log 에서 여는 명령을 확인하세요' }
+                'otherid' { '그 창의 Codex 실행 ID 가 다름 - 창을 확인하세요' }
+                default   { '화면으로 열림을 확인하지 못함 - 그 창을 확인하세요. 다른 창에서 다시 열지 마세요' }
+            }
+            $r.state = '실패'; $r.detail = "확인 필요(창 $($r.proofWin)): $text"
+            Write-Log "$($r.addr) 복구 결과 재확인: $($r.detail)"
+        }
+        $left = @($again)
+    }
 }
 
 # 직전 종료 정보(원인 추적용): Windows 종료 기록 + 대기 기록 중 한꺼번에 끝난 창 묶음
@@ -1123,6 +1262,7 @@ function Get-MonitorLoss($Rows) {
 }
 
 function Write-RestoreSummary([bool]$Notify) {
+    try { Update-CodexOutcomeProof } catch { Write-Log "복구 결과 재확인 실패(요약은 계속): $($_.Exception.GetType().Name)" }
     $rows = @($script:Outcome.Values | Sort-Object { $_.addr })
     $monLoss = @(Get-MonitorLoss $rows)
     $cnt = @{ '성공' = 0; '실패' = 0; '건너뜀' = 0; '대기' = 0 }
@@ -1138,6 +1278,13 @@ function Write-RestoreSummary([bool]$Notify) {
     if ($monLoss.Count -gt 0) {
         if ($rows.Count -gt 0 -and $need -eq 0) { $verdict = "주의 - 대화는 전부 복구됨 · 감시·예약 재가동 필요 $($monLoss.Count) 개" }
         elseif ($rows.Count -gt 0) { $verdict += " · 감시·예약 재가동 필요 $($monLoss.Count) 개" }
+    }
+    # 복구 대상이었는데 복구 창 동안 목록에서 빠진 대화가 있으면 "정상"으로 두지 않는다(알리기만 하고 되살리지 않는다)
+    $targets = @{}; foreach ($r in $rows) { if ($script:SidByAddr.ContainsKey($r.addr)) { $targets["$($script:SidByAddr[$r.addr])"] = $true } }
+    $goneTarget = @($script:RemovedNotes | Where-Object { $targets.ContainsKey($_.sid) })
+    if ($goneTarget.Count -gt 0) {
+        if ($verdict -like '정상*') { $verdict = "주의 - 복구 대상 중 목록에서 빠진 대화 $($goneTarget.Count) 개" }
+        else { $verdict += " · 목록에서 빠진 대화 $($goneTarget.Count) 개" }
     }
     $L = @('세션 자동 복구 결과')
     $L += ('작성: {0:yyyy-MM-dd HH:mm:ss} / 부팅: {1} / 복구 창 시작: {2}' -f (Get-Date), $boot, $script:WinOpenAt)
@@ -1162,6 +1309,12 @@ function Write-RestoreSummary([bool]$Notify) {
             $L += ''
         }
     }
+    if (@($script:RemovedNotes).Count -gt 0) {
+        $L += "[복구 창 동안 목록에서 빠진 대화] $(@($script:RemovedNotes).Count)개 - 직접 닫았다면 정상입니다. 자동으로 다시 열지 않습니다. 필요하면 아래 명령으로 여세요(session-keeper.ledger.log 에도 남습니다)."
+        foreach ($n in @($script:RemovedNotes)) { $L += ('  {0,-5} {1}  - {2} ({3})' -f $n.addr, $n.where, (Get-ResumeCommandText $n), $n.at) }
+        $L += ''
+    }
+    if ($script:UnrecNow -gt 0) { $L += "참고: 대화를 확인할 수 없는 Codex 창 $($script:UnrecNow)개 - session-keeper.codex-unrecorded.txt 를 보세요(대화를 추측해 연결하지 않습니다)." }
     if ($need -gt 0 -or ($rows.Count -eq 0 -and $fresh)) { $L += '다음 할 일: Herdr 의 "AI 세션 목록 · 복구" 창 > "꺼진 세션" 에서 해당 세션을 골라 [복구] 를 누르세요. 자세한 기록은 session-keeper.log 에 있습니다.' }
     if ($rows.Count -gt 0) { $L += '참고: 다시 열릴 필요가 없는 작업은 session-keeper.ps1 -Mode Forget -Sid <[ ] 안의 8자> 로 목록에서 뺄 수 있습니다.' }
     $text = ($L -join "`r`n") + "`r`n"
@@ -1174,7 +1327,8 @@ function Write-RestoreSummary([bool]$Notify) {
     if ($Notify -and ($rows.Count -gt 0 -or $fresh)) {
         if ($rows.Count -eq 0) { $null = Show-Toast 'Herdr 세션 복구: 기록 없음' '재부팅 직후인데 복구할 기록이 없습니다. LAST-RESTORE.txt 를 확인하세요.' }
         elseif ($need -eq 0 -and $monLoss.Count -gt 0) { $null = Show-Toast 'Herdr 세션 복구: 감시 재가동 필요' "대화는 복구됨($($cnt['성공'])개). 감시·예약 $($monLoss.Count)개는 직접 다시 켜야 합니다 - LAST-RESTORE.txt 참고" }
-        elseif ($need -eq 0) { $null = Show-Toast 'Herdr 세션 복구 완료' "성공 $($cnt['성공'])개 (이미 실행 중 $benign개)" }
+        elseif ($need -eq 0 -and $goneTarget.Count -gt 0) { $null = Show-Toast 'Herdr 세션 복구: 확인 필요' "복구 대상 중 $($goneTarget.Count)개가 목록에서 빠졌습니다 - LAST-RESTORE.txt 를 보세요." }
+        elseif ($need -eq 0) { $null = Show-Toast 'Herdr 세션 복구 완료'"성공 $($cnt['성공'])개 (이미 실행 중 $benign개)" }
         else { $null = Show-Toast 'Herdr 세션 복구: 확인 필요' "성공 $($cnt['성공'])개 / 확인 필요 $need개 - LAST-RESTORE.txt 를 보세요." }
     }
 }
@@ -1298,7 +1452,7 @@ function Invoke-RecoverCore([bool]$AllowCreate) {
                 $r = New-ResumeTab $e $boot
                 $res.acted++
                 switch ($r) {
-                    'OK'        { Set-Outcome $e.addr "$($e.where)" '성공' $how }
+                    'OK'        { Set-Outcome $e.addr "$($e.where)" '성공' $how; if ("$(Get-Prop $e 'tool' 'claude')" -eq 'codex') { Set-OutcomeProof $e.addr $script:LastNewTab "$($e.sid)" } }
                     'NOT-FOUND' { Set-Outcome $e.addr "$($e.where)" '실패' '대화를 찾지 못함' }
                     'TIMEOUT'   { Set-Outcome $e.addr "$($e.where)" '실패' '60초 안에 실행이 확인되지 않음(화면 확인 필요)' }
                     default     { Set-Outcome $e.addr "$($e.where)" '대기' "$r - 다음 라운드에 재시도" }
@@ -1311,7 +1465,7 @@ function Invoke-RecoverCore([bool]$AllowCreate) {
             foreach ($e in $waiting) {
                 $r = Complete-Resume $e $w[$e.addr] $boot
                 switch ($r) {
-                    'OK'        { Set-Outcome $e.addr "$($e.where)" '성공' $howOf[$e.addr] }
+                    'OK'        { Set-Outcome $e.addr "$($e.where)" '성공' $howOf[$e.addr]; if ("$(Get-Prop $e 'tool' 'claude')" -eq 'codex') { Set-OutcomeProof $e.addr $e.addr "$($e.sid)" } }
                     'NOT-FOUND' { Set-Outcome $e.addr "$($e.where)" '실패' '대화를 찾지 못함' }
                     'TIMEOUT'   { Set-Outcome $e.addr "$($e.where)" '실패' '60초 안에 실행이 확인되지 않음(화면 확인 필요)' }
                 }
@@ -1422,7 +1576,7 @@ function Invoke-Run {
             }
             elseif ($appUp -and -not $appWasUp) {
                 $trigger = $now; $active = $true; $quiet = 0; $nextRecover = $now.AddSeconds(20)
-                $script:Outcome = @{}; $script:WinOpenAt = $now.ToString('HH:mm:ss'); $script:PrevInfo = Get-PreviousShutdownInfo
+                $script:Outcome = @{}; $script:RemovedNotes = @(); $script:WinOpenAt = $now.ToString('HH:mm:ss'); $script:PrevInfo = Get-PreviousShutdownInfo
                 $script:RecentCutoff = $null; $script:RecentInfo = $null; $script:ShutdownAt = $null   # 새 사건: "닫히기 직전" 기준을 다시 정한다
                 Write-Log "Herdr 앱 시작 감지 -> $WindowMin 분 동안 $RoundSec 초 간격으로 복구를 시도합니다."
                 Write-Log "직전 종료: $($script:PrevInfo)"
@@ -1462,7 +1616,7 @@ function Invoke-Run {
                 if ((-not $script:IncidentAt -or ($now - $script:IncidentAt).TotalMinutes -ge 10) -and (Test-IncidentTrigger @((Read-Map).Values) $now $loopBoot $MassCount ($MassSec * 4) 45)) {
                     $script:IncidentAt = $now
                     $trigger = $now; $active = $true; $quiet = 0; $nextRecover = $now.AddSeconds(10)
-                    $script:Outcome = @{}; $script:WinOpenAt = $now.ToString('HH:mm:ss'); $script:PrevInfo = Get-PreviousShutdownInfo
+                    $script:Outcome = @{}; $script:RemovedNotes = @(); $script:WinOpenAt = $now.ToString('HH:mm:ss'); $script:PrevInfo = Get-PreviousShutdownInfo
                     $script:RecentCutoff = $null; $script:RecentInfo = $null; $script:ShutdownAt = $null
                     Write-Log "Herdr 앱은 켜진 채로 창이 한꺼번에 끝남을 확인 -> $WindowMin 분 동안 $RoundSec 초 간격으로 복구를 시도합니다."
                     Write-Log "직전 종료: $($script:PrevInfo)"
@@ -1473,7 +1627,7 @@ function Invoke-Run {
             if ($now -ge $nextAppUpd -and -not $active) { $nextAppUpd = (Get-Date).AddMinutes(5); Invoke-AppUpdateTick }
           } catch {
             # 한 번의 오류로 감시 전체가 죽지 않게: 기록만 남기고 계속 진행
-            Write-Log "루프 오류(계속 진행): $($_.Exception.Message)"
+            Write-Log "루프 오류(계속 진행): $(Format-LoopError $_)"
           }
             Start-Sleep -Seconds 5
         }
@@ -1539,7 +1693,7 @@ if (-not $env:KEEPER_NO_MAIN) {
             exit (Invoke-AppUpdate ([bool]$Plan) (-not $NoRestart))
         }
         'Recover'  {
-            $script:Outcome = @{}; $script:WinOpenAt = (Get-Date).ToString('HH:mm:ss'); $script:PrevInfo = Get-PreviousShutdownInfo
+            $script:Outcome = @{}; $script:RemovedNotes = @(); $script:WinOpenAt = (Get-Date).ToString('HH:mm:ss'); $script:PrevInfo = Get-PreviousShutdownInfo
             $null = Invoke-Recover $true
             if (-not $Plan) { Write-RestoreSummary $false }   # 미리보기(-Plan)는 진짜 결과 파일을 덮어쓰지 않는다
         }

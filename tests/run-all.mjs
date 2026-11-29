@@ -17,7 +17,8 @@ const SUITES = [
   { key: 'edge', name: '경계·실패: 잘못된 입력·손상 파일·이상한 폴더·대량·동시 접근 (임시 폴더)', cmd: 'node', args: ['edge.test.mjs'] },
   { key: 'order', name: '복구 순서: 우선 공간 → 최근 사용순 (키퍼 함수, 읽기 전용)', cmd: 'powershell', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'order.test.ps1'] },
   { key: 'codexpair', name: 'Codex 창 짝짓기(명령줄 resume ID 확정)·새 탭 생성 허용 판단 (가짜 대화 파일, 임시 폴더)', cmd: 'powershell', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'codexpair.test.ps1'] },
-  { key: 'pidreuse', name: '재부팅 뒤 옛 pid 재사용: 가짜 실행 중 판정 때문에 복구가 건너뛰어지지 않음 (가짜 세션 파일·대기 프로세스, 임시 폴더)', cmd: 'powershell', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'pidreuse.test.ps1'] },
+  { key: 'recsafe', name: '세션 복구 안전: 대화 ID 보존·성공 재확인·기록 안 된 창 경고·복구 판단은 원본 그대로 (가짜 Herdr, 임시 폴더)', cmd: 'powershell', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'recsafe.test.ps1'] },
+  { key: 'pidreuse',name: '재부팅 뒤 옛 pid 재사용: 가짜 실행 중 판정 때문에 복구가 건너뛰어지지 않음 (가짜 세션 파일·대기 프로세스, 임시 폴더)', cmd: 'powershell', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'pidreuse.test.ps1'] },
   { key: 'autostart', name: '자동 시작 규칙: 부팅만으로는 안 켜짐, Herdr 앱이 켜져 있을 때만 키퍼 동작 (감시 스크립트 + 임시 사본)', cmd: 'powershell', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'autostart.test.ps1'] },
   { key: 'closeverdict', name: '직접 닫은 창은 복구 목록에서 제외 + 자동 복구는 닫히기 직전 창만 (판정 함수, 실제 기록은 읽기 전용)', cmd: 'powershell', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'closeverdict.test.ps1'] },
   { key: 'readme', name: 'README 4종: 한·영 구조 동일, 목차 링크, md 글자 = html 글자', cmd: 'node', args: ['readme.test.mjs'] },
@@ -28,7 +29,9 @@ const SUITES = [
   { key: 'appupdate', name: 'Herdr 앱 업데이트: 폴더 잠김 재현 + 파일 교체·창 재시작·중간 실패 원복 (가짜 exe, 임시 폴더)', cmd: 'powershell', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'appupdate.test.ps1'] },
   { key: 'monitorloss', name: '복구 결과 요약: 대화만 복구되고 감시·예약이 꺼진 창 알림 (가짜 대화 파일, 임시 폴더)', cmd: 'powershell', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'monitorloss.test.ps1'] },
   { key: 'cleanup', name: '폐기 파일 정리 스크립트 (임시 폴더)', cmd: 'powershell', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'cleanup.test.ps1'] },
-  { key: 'installer', name: '설치 스크립트 (임시 폴더)', cmd: 'powershell', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'installer.test.ps1'] },
+  { key: 'openguard', name: '실행 여부 조회가 실패하면 Codex 대화를 열지 않음 (없는 앱 경로라 실제 탭은 안 열림)', cmd: 'node', args: ['openguard.test.mjs'] },
+  { key: 'sidguard', name: '오염된 기록의 대화 ID 가 실행 명령에 들어가지 않음 (없는 앱 경로라 실제 실행 없음)', cmd: 'node', args: ['sidguard.test.mjs'] },
+  { key: 'installer', name:'설치 스크립트 (임시 폴더)', cmd: 'powershell', args: ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'installer.test.ps1'] },
 ];
 const only = process.argv.slice(2);
 const picked = SUITES.filter((s) => (only.length ? only.includes(s.key) : true));
