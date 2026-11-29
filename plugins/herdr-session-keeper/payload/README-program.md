@@ -146,3 +146,10 @@ powershell -File session-keeper.ps1 -Mode Recover         # 지금 바로 복구
 - Herdr 앱을 껐다 켤 때 복구가 시작되는지(실제 PC 에서).
 - ~~빈 셸에 진짜 `claude --resume` 을 입력하는 경로~~ → 2026-11-04 격리 리허설(시험용 Herdr, 앱+코어 강제 종료 후 재시작)에서 확인: 빈 셸 입력·새 탭 생성 모두 진짜 `claude --resume` 으로 대화가 이어짐(19/19 통과). 단, 실제 Windows 재부팅·로그인 자동 시작은 이 시험으로 증명되지 않음.
 - 전원이 갑자기 끊긴 경우, 마지막 1분 안에 시작한 세션은 기록에 없을 수 있음. 작업 중이던 한 턴은 복구되지 않음(대화 기록만 이어짐).
+
+## 2026-11-30 — 꾸러미 1.2.0
+
+- 복구 대장 `session-keeper.ledger.log`, 기록 안 된 Codex 창 목록 `session-keeper.codex-unrecorded.txt`, 복구 요약의 "목록에서 빠진 대화", Codex 성공 재확인(확인 못 하면 `확인 필요` 로만 낮춤), 루프 오류에 파일 이름·줄 번호. 자동 복구가 무엇을 복구할지 정하는 규칙은 바꾸지 않았다.
+- `sessions.mjs` 목록 도구: 대화를 열기 직전 ID 형식(UUID) 검사(보안), 실행 여부를 확인하지 못하면 Codex 대화를 열지 않음.
+- `uninstall.ps1 -RemoveData` 가 `keeper-health.json` 도 지움. `.gitignore` 보강. 시험 25개 묶음(`recsafe`, `openguard`, `sidguard` 추가).
+- 확인 못 한 것: 1.2.0 코드의 실제 재부팅 복구, 실제 Codex 데이터 시험, 다른 PC, 독립 검토.

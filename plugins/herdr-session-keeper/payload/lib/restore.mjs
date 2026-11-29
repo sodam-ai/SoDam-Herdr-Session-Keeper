@@ -4,6 +4,7 @@ import { readdirSync, existsSync } from 'node:fs';
 import { join, basename, dirname } from 'node:path';
 import { findCwd, projDir } from './claude.mjs';
 import { herdrApp, openTab } from './herdr.mjs';
+import { UUID } from './common.mjs';
 
 const CODEX_RECENT_MS = 120 * 1000;       // Codex 는 열려 있는지 완전히 알 수 없어서, 2분 안에 쓰인 세션은 아직 열려 있을 수 있다고 보고 막는다
 
@@ -40,6 +41,9 @@ function openClaude(row) {
 }
 
 function openCodex(row) {
+  if (row.liveUnknown) {
+    return { ok: false, code: 'LIVE_UNKNOWN', message: '이 Codex 대화가 이미 열려 있는지 확인하지 못해 열지 않습니다(조회 시간 초과). 잠시 뒤 다시 시도하세요.' };
+  }
   if (Date.now() - row.mtimeMs < CODEX_RECENT_MS) {
     return { ok: false, code: 'RECENTLY_ACTIVE', message: 'Codex 세션이 방금(2분 안에) 쓰여서 아직 열려 있을 수 있어 열지 않습니다. 잠시 뒤 다시 시도하세요.' };
   }
@@ -49,6 +53,8 @@ function openCodex(row) {
 
 // row: collect 가 만든 행. 반환: {ok, code, message, ...}
 export function restoreRow(row) {
+  // 대화 ID 는 powershell -Command 문장에 들어간다. 기록 파일에서 온 값이라도 UUID 가 아니면 절대 넣지 않는다.
+  if (!UUID.test(String(row.sid ?? ''))) return { ok: false, code: 'BAD_SID', message: '대화 ID 형식이 올바르지 않아 열지 않습니다. 복구 기록이 손상됐을 수 있습니다.' };
   if (row.live) return alreadyRunning(row);
   return row.ai === 'Codex' ? openCodex(row) : openClaude(row);
 }

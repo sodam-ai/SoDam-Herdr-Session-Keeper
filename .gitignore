@@ -31,3 +31,18 @@ node_modules/
 *.log
 .DS_Store
 Thumbs.db
+
+# 1.2.0 에서 더한 이 PC 전용 파일(대화 ID·작업 이름이 들어갈 수 있음)
+session-keeper.ledger.log*
+session-keeper.codex-unrecorded.txt
+keeper-health.json
+RESUME-COMMANDS.txt
+restore-map.txt
+compact.off
+
+# 시험 중 PowerShell 이 만드는 캐시 폴더
+Microsoft/
+**/Microsoft/
+
+# 비밀 값(추가)
+*.p12

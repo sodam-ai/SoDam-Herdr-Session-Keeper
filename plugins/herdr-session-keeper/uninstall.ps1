@@ -57,7 +57,7 @@ if ($ours) {
 if ($RemoveData) {
     if ($mf -or (Test-Path -LiteralPath (Join-Path $InstallDir 'kit.env'))) {
         # 폴더를 통째로 지우지 않는다(실수로 다른 파일이 든 폴더에 설치했더라도 그 파일들을 잃지 않게). 세션키퍼가 만든 파일·폴더만 지우고, 폴더가 비면 폴더도 지운다.
-        foreach ($n in @('session-keeper.ps1', 'sessions.mjs', 'scan-monitors.mjs', 'session-keeper-watchdog.vbs', 'herdr-launch.ps1', 'herdr-launch.vbs', 'set-key.ps1', 'kit.env', 'kit.install.json', 'README-program.md', 'LAST-RESTORE.txt', 'restore-priority.txt')) { Remove-Item -LiteralPath (Join-Path $InstallDir $n) -Force -ErrorAction SilentlyContinue }
+        foreach ($n in @('session-keeper.ps1', 'sessions.mjs', 'scan-monitors.mjs', 'session-keeper-watchdog.vbs', 'herdr-launch.ps1', 'herdr-launch.vbs', 'set-key.ps1', 'kit.env', 'kit.install.json', 'README-program.md', 'LAST-RESTORE.txt', 'restore-priority.txt', 'keeper-health.json')) { Remove-Item -LiteralPath (Join-Path $InstallDir $n) -Force -ErrorAction SilentlyContinue }
         foreach ($pat in @('session-map.json*', 'session-keeper.*', 'restore-history.log*', '*.tmp-kit', '*.tmp-cs')) { Get-ChildItem -LiteralPath $InstallDir -Filter $pat -File -Force -ErrorAction SilentlyContinue | ForEach-Object { Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue } }
         foreach ($d in @('lib', '_backup', 'shortcut-backup')) { Remove-Item -LiteralPath (Join-Path $InstallDir $d) -Recurse -Force -ErrorAction SilentlyContinue }
         $left = @(Get-ChildItem -LiteralPath $InstallDir -Force -ErrorAction SilentlyContinue)
