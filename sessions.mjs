@@ -23,7 +23,7 @@ import { liveSessions, herdrMap, collectClaude } from './lib/claude.mjs';
 import { collectCodex } from './lib/codex.mjs';
 import { herdrWindows, focusWindow } from './lib/herdr.mjs';
 import { processSnapshot, codexResumeSnapshot } from './lib/procs.mjs';
-import { joinClaudeWindows, joinCodexWindows, joinCodexResume } from './lib/join.mjs';
+import { joinClaudeWindows, joinCodexWindows, joinCodexResume, markCodexUnknown } from './lib/join.mjs';
 import { restoreRow, stubRow } from './lib/restore.mjs';
 import { keeperIndex, decorateKeeper, missingStubs, lastRestore, readHealth, keeperCommand, parsePlan, readAppUpdate, SID_RE, ADDR_RE } from './lib/keeper.mjs';
 import { spawnSync } from 'node:child_process';
@@ -68,7 +68,8 @@ async function collectAll({ days, limit, all }) {
   const byResume = joinCodexResume([...claude, ...codex], resume, procs, windows);   // 1순위: 명령줄의 ID(정확)
   const joined = joinClaudeWindows(joinCodexWindows(byResume.rows, windows.filter((w) => !byResume.addrs.has(w.addr))), procs, windows);   // 2순위: 창 제목(아직 안 이어진 창만)
   const decorated = decorateKeeper(joined, index);
-  return [...decorated, ...missingStubs(decorated, index)].map(({ matchTitle, ...row }) => row).sort((a, b) => b.mtimeMs - a.mtimeMs);
+  const all_ = markCodexUnknown([...decorated, ...missingStubs(decorated, index)], resume, procs);   // 조회 실패면 꺼진 듯한 Codex 는 열지 않게 표시
+  return all_.map(({ matchTitle, ...row }) => row).sort((a, b) => b.mtimeMs - a.mtimeMs);
 }
 
 // 키퍼 스크립트 실행. forget 은 끝날 때까지 기다리고(약 5초), recover 는 오래 걸려서(창을 3개씩 25초 간격으로 엽니다) 짧게 사는 PowerShell 이 Start-Process 로 띄우고 바로 끝난다(lib/keeper.mjs 설명 참고).
