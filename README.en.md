@@ -4,10 +4,12 @@
 
 > **In one sentence**: A Windows tool that helps you pick up your AI conversations (Claude Code · Codex) again from a list after the computer shuts down or a Herdr window suddenly closes, and that also fixes the "Herdr never updates while it stays open" problem.
 
-- Document version: kit 1.1.4 · written 2026-11-20 · last updated 2026-11-26
+- Document version: kit 1.2.0 · written 2026-11-20 · last updated 2026-11-30
 - This document is written so that **people who are new to computers and AI tools** can follow it. If you meet an unfamiliar word, read [2. Glossary](#2-glossary) first.
 - The same content is in four files: `README.md` (Korean), `README.en.md` (English), `README.html` (Korean, for web browsers) and `README.en.html` (English, for web browsers). The HTML files are generated from the md files, so the content is always the same (see [12. Files and documents](#12-files-and-documents)).
 - Note: the buttons and tabs of the Session Keeper window are in Korean. This document shows the Korean label in `backticks` next to the English meaning.
+
+> **⚠ Read this first (1.2.0, 2026-11-30)**: version 1.2.0 adds records and warnings so that conversation IDs are not lost, plus security and bug fixes. The automated tests passed, but **recovery after a real PC reboot has not been verified with the 1.2.0 code** (see [chapter 19](#19-verification-status-and-known-limits)). For important conversations, write the conversation ID down separately.
 
 ## Table of contents
 
@@ -56,7 +58,7 @@ Problems appear in these situations.
 
 ### 1.2 What it does not do (to avoid misunderstanding)
 
-- It **sends nothing to and receives nothing from the internet.** The code of this tool contains no internet access (see [chapter 15](#15-security-and-data-flow)).
+- No internet access was found in Session Keeper's **own code** (confirmed by code search, not by monitoring network traffic; see [chapter 15](#15-security-and-data-flow)). However, Claude Code, Codex and Herdr, which are started or used during recovery, **use the internet in their own ways.**
 - It does not restore the **content** of an AI conversation. It reopens the conversation **record file**. The single task the AI was working on when the computer went off is not continued.
 - It does not bring back **monitors (Monitor) and schedules (ScheduleWakeup/Cron)** that you had started inside an AI session (it only tells you).
 - It **does not turn the computer on by itself.** Booting alone starts nothing; it works only after you start Herdr.
@@ -100,8 +102,8 @@ People who use Herdr on Windows and run several jobs at once with Claude Code or
 |---|---|---|---|
 | Windows 10/11 (64-bit) | This tool is Windows only. | Development and tests were done only on **Windows 11 Home 10.0.26300**. Windows 10 is **unverified**. | Other operating systems are not supported. |
 | Windows PowerShell 5.1 | Runs the main script | Included with Windows. Tested version 5.1 | Usually already there. |
-| **Herdr** (app + core) | The thing this tool manages | Tested versions: herdr-app **0.1.14 → 0.1.15**, herdr-core/hc **0.1.20** | [4.1](#41-getting-herdr) |
-| **Node.js 18 or newer** | Runs the list/restore tool | Type `node --version` in a terminal. Tested version v26.7.0 | [4.2](#42-getting-nodejs) |
+| **Herdr** (app + core) | The thing this tool manages | Tested versions: herdr-app **0.1.14 → 0.1.15**, herdr-core/hc **0.1.20** (development PC as of 2026-11-30: herdr-app 0.1.18, hc 0.1.22) | [4.1](#41-getting-herdr) |
+| **Node.js 18 or newer** | Runs the list/restore tool | Type `node --version` in a terminal. Tested version v26.7.0. ⚠ Security releases (26.12.1, 26.13.1) came out after it, so install the **latest security release** | [4.2](#42-getting-nodejs) |
 | A writable folder | Install location (default `%LOCALAPPDATA%\HerdrSessionKeeper\app`) | Normally available | Give another location with `-InstallDir` |
 
 ### 3.2 Nice to have (optional)
@@ -127,7 +129,7 @@ People who use Herdr on Windows and run several jobs at once with Claude Code or
 
 ## 4. How to download
 
-> **Current status (confirmed 2026-11-26)**: this kit is published in the GitHub repository <https://github.com/sodam-ai/SoDam-Herdr-Session-Keeper>. Get it with the methods in 4.3 below.
+> **Current status (2026-11-30)**: this kit is published in the GitHub repository <https://github.com/sodam-ai/SoDam-Herdr-Session-Keeper>, and this document describes **kit 1.2.0**. Get it with the methods in 4.3 below.
 
 ### 4.1 Getting Herdr
 
@@ -172,7 +174,7 @@ In Claude Code, type the two lines below one at a time. This repository is the m
 
 Then tell Claude **"install Session Keeper"** (in Korean: "세션키퍼 설치해줘") and the built-in skill goes through **check → explain what will change → confirm → install**.
 
-> **Unverified**: these two commands have never been run to the end in a real Claude Code. Only the kit format check (`claude plugin validate`) passed. If there is a problem, use method 2.
+> **What was confirmed**: on the development PC, on 2026-11-21 the user added the marketplace and installed 1.1.3 personally (see [chapter 19](#19-verification-status-and-known-limits)). **Unverified on another PC.** If there is a problem, use method 2.
 
 ### 5.2 Method 2 — Direct install (double-click)
 
@@ -390,10 +392,13 @@ The update line at the top of the Session Keeper window appears **only when a ne
 |---|---|
 | `정상` (normal) | Everything restored (or already running) |
 | `주의` (attention) | Some windows need checking → see the list below in the file and `다음 할 일` (next to do). With `주의 - 대화는 전부 복구됨 · 감시·예약 재가동 필요 N 개` the conversations came back but the monitors/schedules you had running in those windows must be **started again by hand**. |
+| `주의 - 복구 대상 중 목록에서 빠진 대화 N 개` (attention: N restore targets left the list; added in 1.2.0) | A conversation that was to be restored left the record during recovery. **It is not reopened automatically.** Check the list `[복구 창 동안 목록에서 빠진 대화]` (conversations removed during the recovery window) in the file |
 | `복구할 것 없음` (nothing to restore) | There was nothing to restore (for example only Herdr was restarted) |
 | `확인 필요 - 재부팅 직후인데 복구할 기록이 없습니다` (check needed — right after a reboot but no record to restore) | The record may be empty → check `session-keeper.log` |
 
 More detail: `session-keeper.log`; past results: `restore-history.log`.
+
+**When a result says `확인 필요` (check needed; added in 1.2.0, Codex)**: if the window is waiting at a choice or approval screen, **make the choice in that window yourself**. **Do not open the same conversation again in another window.** `session-keeper.ledger.log` keeps the reopen command for each conversation.
 
 ---
 
@@ -410,6 +415,8 @@ The keeper reads the list of open windows from the Herdr core (`hc ls`), finds t
   3. If there is more than one Codex window in the same folder, **screen matching**: compare whether the first 40 characters (whitespace ignored) of a candidate conversation's latest statement appear on a window's screen (`hc read`), and confirm **only when one window matches exactly one candidate and that candidate does not overlap with another window**.
 - When a window itself disappears: if the same Herdr is still running and the end reason is `killed` (the tab or space was closed directly), it is treated as "closed by the user" and removed from the restore list at once. Anything else (core restart, whole app shut down, no end record, 6 or more ending within 30 seconds) is treated as an accident or uncertain and is **kept**. If the window is still open but only Claude ended (for example `/exit`), it is tidied up after about 2 minutes (two checks).
 - A window you closed yourself is written to the log as `직접 닫은 창: … (다시 열려면 claude --resume <ID>)` (window closed by hand … to reopen use …) and leaves the restore list. Condition: the same Herdr is still running (at least one live window) and that window's end record is `killed`. If the judgement is uncertain it is **treated as an accident and kept**.
+- **Recovery ledger (added in 1.2.0)**: a conversation that first enters the record, or leaves it, is written to `session-keeper.ledger.log` together with the command to reopen it (moved to `.old` above 1 MB). It is for information only and is **not used to decide what to restore.**
+- **Warning about unrecorded Codex windows (added in 1.2.0)**: if there is a Codex window whose current conversation cannot be identified, its window address and name are written to `session-keeper.codex-unrecorded.txt`, and if this lasts for two checks a Windows notification is shown (at most once an hour). The file is removed when there is no such window. **No conversation is guessed or linked.**
 
 ### 9.2 When Herdr is started again: restoring
 
@@ -421,6 +428,7 @@ The keeper reads the list of open windows from the Herdr core (`hc ls`), finds t
    - **A window that ended** → create a **new tab** in the space of the same name and run it (from 120 seconds after the core started).
 5. **Safety rules — if any one is not met, that window is skipped**: the same conversation is not already running / the conversation file (`.jsonl`) exists / fewer than 3 attempts / (empty shell) same tab + the foreground program is powershell + no AI + an empty prompt / (new tab) 120 seconds after the core started.
 6. When finished it writes the result to `LAST-RESTORE.txt` and shows one notification.
+7. **Codex success re-check (added in 1.2.0)**: just before writing the summary, only Codex windows that looked successful are checked again (is Codex running, is the conversation ID in its start command the same, is the screen ready for input; if still undecided, up to 5 times at 5-second intervals). If it cannot be confirmed, only the result is **lowered** to `확인 필요` (check needed). Records and retry counts are not changed, and a result is never raised.
 
 ### 9.3 Why the Herdr app did not update, and the fix (plain explanation)
 
@@ -492,7 +500,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File plugins\herdr-session-keeper
 | `node scan-monitors.mjs [UTC time]` | (read-only) Tells which windows had monitors/schedules running at that time |
 | `node build-kit.mjs [output folder]` | Rebuild the install kit. Without an argument it writes to the repository top level (`.claude-plugin`, `plugins`); given a folder it builds a standalone kit there (includes a check that fails if personal paths or secrets get in) |
 | `node build-readme.mjs` | Regenerate the HTML files of the README from md and check that md and html match |
-| `node tests/run-all.mjs [name…]` | Run all (or some) tests. Example: `node tests/run-all.mjs codex lib` |
+| `node tests/run-all.mjs [name…]` | Run all (or some) tests. Example: `node tests/run-all.mjs codex lib`. ⚠ Some tests create and remove a temporary scheduled task, and some read the record files of the folder they run in. It is recommended to run them **in a copy, not directly in the folder where the keeper is running** |
 | `herdr-app check <mod folder>` | Herdr's official mod check |
 | `herdr-app --version` | Herdr app version |
 
@@ -534,10 +542,34 @@ node build-readme.mjs         # 3) if you changed README.md / README.en.md, rebu
 
 - The "real data" tests (`contract`, `sessions`) read the real files of a **PC with Claude Code and Herdr installed** (read-only), so they may not pass on a PC without them (that environment is **unverified**).
 - A GitHub Release is not created automatically. If needed, raise the version number (`kit-src\plugin.json`, `VERSION` in `build-kit.mjs`) and decide separately.
+- **Do not upload a whole working folder.** Backups and records may contain conversation IDs. Check the files to upload one by one, and run the secret and conversation-ID checks again before uploading. Raise the version in three places together: `VERSION` in `build-kit.mjs`, and `plugin.json` and `marketplace.json` in `kit-src`.
 
 ---
 
 ## 11. Update summary
+
+<details>
+<summary><b>Kit 1.2.0 (2026-11-30) — records and warnings so that conversation IDs are not lost</b></summary>
+
+- **Recovery ledger** `session-keeper.ledger.log`: conversations that enter or leave the record are written with the command to reopen them.
+- **Restore result summary**: lists conversations removed during recovery, and does not say normal if a restore target was removed.
+- **Codex success re-check**: a success that cannot be confirmed is lowered to check needed.
+- **Warning about unrecorded Codex windows** `session-keeper.codex-unrecorded.txt`.
+- **Error log**: errors of the keeper loop now record the file name and line number, and folder paths in the message are hidden.
+- **Unchanged**: the rules by which automatic recovery decides what to restore.
+- **What was confirmed**: automated tests, fake-Herdr tests, and checking the records after replacing the keeper on the development PC. **Recovery after a real reboot is unverified.**
+
+</details>
+
+<details>
+<summary><b>Kit 1.2.0 (2026-11-30) — security and bug fixes (update recommended)</b></summary>
+
+- **No duplicate Codex opening**: if it cannot be confirmed whether a Codex conversation is already open (for example the check timed out), the list tool does not open it and asks you to try again later. This does not mean every duplicate is prevented.
+- **Conversation ID format check (security)**: just before opening a conversation the list tool checks the ID format and refuses to open anything else. If you use 1.1.4 or earlier, update. Keep the record file (`session-map.json`) where others cannot modify it.
+- **Full uninstall**: `-RemoveData` now also deletes the status file `keeper-health.json`.
+- **Repository exclude rules**: this-PC-only record files and a test cache folder were added to `.gitignore`. **How to apply**: after updating the plugin to 1.2.0, run `install.ps1 -RestartKeeper` again so that the installed program is updated.
+
+</details>
 
 <details>
 <summary><b>Kit 1.1.4 (2026-11-26) — documentation and test update (the program is the same as 1.1.3)</b></summary>
@@ -691,7 +723,7 @@ What is in the top-level project folder:
 | `session-keeper-watchdog.vbs` | One-minute watchdog |
 | `install-herdr-mod.ps1` | Script that installs only the mod directly from the repository folder (for developers; separate from the install kit) |
 | `kit-src\`, `build-kit.mjs`, `.claude-plugin\`, `plugins\` | Install-kit sources · generator · generated result (included in the repository) |
-| `tests\` | Tests (`run-all.mjs`, 22 suites). Includes the shortcut test `setkey.test.ps1` and the security test `security.test.ps1` (command injection and ID checks) |
+| `tests\` | Tests (`run-all.mjs`, 25 suites). Includes the shortcut test `setkey.test.ps1` and the security test `security.test.ps1` (command injection and ID checks) |
 
 ### 12.2 Inside the install kit
 
@@ -731,6 +763,8 @@ Data files inside the install folder:
 | `restore-priority.txt` | Space names to restore first (one per line, `#` is a comment) |
 | `kit.env` · `kit.install.json` | Record of found locations · install record |
 | `_backup\` | Program backup before an update (latest 3) |
+| `session-keeper.ledger.log` (+`.old`) | (added in 1.2.0) Recovery ledger: reopen commands that include conversation IDs |
+| `session-keeper.codex-unrecorded.txt` | (added in 1.2.0) List of Codex windows whose conversation could not be identified (only while there are any) |
 
 ---
 
@@ -822,8 +856,8 @@ Design principles:
 |---|---|
 | Does it send things to the internet? | **No.** I searched the source code (`.ps1` `.mjs` `.js` `.vbs`) for internet-access code (`http`, `Invoke-WebRequest`, `fetch`, etc.) and **found none** (confirmed by search; the address text `https://nodejs.org` in the install tool's Node.js hint is a hint message, not connection code). A new version of the Herdr app is downloaded by **Herdr itself**; this tool only moves the downloaded files into place. |
 | Does it need administrator rights? | No. It works only within the current user's scope. |
-| Does it handle passwords or API keys? | No. The 28 files of the kit (and also the whole repository of 90 files and the 24 commits of the Git history as of the 2026-11-26 check) were searched for keys, tokens, passwords, private keys and e-mail strings, with **0 hits**. |
-| Does it read conversation content? | To display the list it reads the **title, part of the last request, folder and model** from Claude conversation records (`.jsonl`); for Codex it reads conversation files and part of the **window screen text (`hc read`)**. All of it is processed **only inside this PC** and shown on screen. |
+| Does it handle passwords or API keys? | No. The 28 files of the kit (and also the whole repository of 90 files and the 24 commits of the Git history as of the 2026-11-26 check) were searched for keys, tokens, passwords, private keys and e-mail strings, with **0 hits**. On 2026-11-29 the public files, the whole Git history, a freshly built kit and the Git-eligible files of the development folder were checked again for a defined set of secret patterns, with 0 hits (a pattern check cannot guarantee that no secret exists). |
+| Does it read conversation content? | To display the list it reads the **title, part of the last request, folder and model** from Claude conversation records (`.jsonl`); for Codex it reads conversation files and part of the **window screen text (`hc read`)** (1.2.0: it also checks the Codex screen state after recovery). All of it is processed **only inside this PC** and shown on screen. |
 | Does it send input? | **Yes, in one case only**: the restore that types `claude --resume <ID>` / `codex resume <ID>` into an empty shell window (when all safety rules pass). It types into no other windows. |
 | Does it delete anything? | It **does not delete** conversation records. It only tidies old backups in its own folder (keeping only the latest few) and temporary files. The uninstall tool also deletes only what was installed. |
 | Can a wrong install or uninstall folder make me lose my files? | **No.** A folder that holds other files, or a drive root, is refused at install, and uninstall (`-RemoveData`) deletes only the files Session Keeper created and leaves the folder if other files are in it. |
@@ -833,9 +867,10 @@ Design principles:
 | Data | Location | Sensitivity |
 |---|---|---|
 | Window ↔ session record (session ID · space · tab name) | install folder `session-map.json` | **Medium**: contains project names and session numbers |
-| Logs · restore results | `session-keeper.log`, `LAST-RESTORE.txt`, `restore-history.log` | Medium: may include working-folder names |
+| Logs · restore results | `session-keeper.log`, `LAST-RESTORE.txt`, `restore-history.log` | **Medium**: may include working-folder names and **full conversation IDs** |
 | Restore-preview temporary file | `%TEMP%\session-keeper-plan.txt` | Medium |
 | Shortcut backups | `shortcut-backup\` | Low |
+| Recovery ledger · unrecorded window list (added in 1.2.0) | `session-keeper.ledger.log`, `session-keeper.codex-unrecorded.txt` | **Medium**: the ledger holds full conversation IDs; both files hold task names |
 
 > **Do not post these files to public repositories, messengers or e-mail.** They are not included in the install kit (the build checks this). When you upload the project folder to a repository, these files must be excluded.
 
@@ -855,8 +890,11 @@ It **does not touch** Claude Code settings (`settings.json` etc.) or Codex setti
 - It does not access the data of other user accounts on the same PC (only the current user's folders).
 - To install on a shared PC or someone else's PC you need the owner's consent ([chapter 18](#18-legal-copyright-license-and-commercial-use)).
 - **Permissions of the install folder**: the default install location (`%LOCALAPPDATA%`) is writable only by the current user. If you use `-InstallDir` on a place such as drive D:, the folder may be writable by "all users", and then another account could replace the keeper scripts, so check the folder permissions (Security tab).
-- The restore records and logs (`session-map.json`, `session-keeper.log`, etc.) contain conversation IDs, folder paths and task names, so do not share them. They are excluded from the repository by `.gitignore`.
+- The restore records and logs (`session-map.json`, `session-keeper.log`, etc.) contain conversation IDs, folder paths and task names, so do not share them. The main record files are excluded by `.gitignore`, but check `git status` yourself before uploading.
 - The install location must be a "Session Keeper only folder". A folder that holds other files, or a drive root, is refused at install, and `-RemoveData` also deletes only the files Session Keeper created.
+- **Check who can modify the folder.** A folder on a drive such as D: may be modifiable by other accounts on the PC, including accounts that programs use for isolated execution. The keeper runs as your account, so use the **default install location** when possible, and otherwise check the modify permissions on the Security tab of the folder properties.
+- Check **security updates** of Node.js, Herdr, Claude Code and Codex, which are used together with this tool. When many tasks are running, finish them before updating.
+- The Herdr app update feature checks that the copied files are identical (SHA256) and checks the version. **It does not appear to check digital signatures** (none found by code search).
 
 ---
 
@@ -891,6 +929,9 @@ It **does not touch** Claude Code settings (`settings.json` etc.) or Codex setti
 | Install step 3/6 shows `검사 실행 실패: WARN …` (check run failed: WARN …) | Cause not settled (observation: the `WARN` of Herdr's official check is printed together) | The install carries on and finished 4/6 to 6/6 (the 2026-11-21 rehearsal install passed all 19 checks). Do not judge it a failure from this wording alone. **If step 6/6 is printed to the end and the exit code is 0, it is normal** |
 | `install.ps1` gives `cannot find the file`, or `-Check` seems to do nothing | The terminal's current location is not the kit folder while you used a short path such as `.\install.ps1`, or you left out the leading `powershell` | Run it with the **full path**: `powershell -NoProfile -ExecutionPolicy Bypass -File "C:\myfolder\install.ps1" -Check`. Or open the kit folder in File Explorer, type `powershell` in the address bar to open a terminal in that folder, then run it |
 | The log shows `… 심박이 N초째 멈춰 있습니다 … 새 프로세스는 종료합니다` (the heartbeat has been stopped for N seconds … the new process exits) | While a restore takes long, the check record (heartbeat) stops being refreshed, so the watchdog started a helper keeper and that keeper exited by itself | In both observed cases (2026-11-21, 2026-11-22) the restore result was not affected. If it repeats, check the log before and after |
+| The file `session-keeper.codex-unrecorded.txt` appears (added in 1.2.0) | There is a Codex window whose current conversation cannot be identified | The conversations of the listed windows may be left out of automatic recovery or **restored as an older conversation.** If important, write down the conversation ID or title |
+| A result says `확인 필요(창 …): 선택 화면에서 대기 중` (check needed, waiting at a choice screen; added in 1.2.0) | Codex stopped at an approval or choice screen | Make the choice **in that window yourself.** Do not open the same conversation again in another window |
+| The computer gets slow, new tasks fail or programs close | Close to the memory commit limit (several causes possible). On the development PC, **many helper programs piled up under the shared Codex server** were observed, but why they remain was not determined | Stop opening new AI windows and heavy tasks, save your work → check which programs use the memory → restart if needed. Do not end many programs at once just by their names |
 
 **Where to look first for more detail**: ① the end of `session-keeper.log` in the install folder ② `LAST-RESTORE.txt` ③ the `-Plan` preview.
 
@@ -1005,6 +1046,27 @@ No. A **folder that already holds other files**, such as a documents folder, or 
 
 </details>
 
+<details>
+<summary><b>Q16. Does this tool back up my conversations?</b></summary>
+
+No. It **only writes down the ID of the conversation that was in each window.** Claude Code and Codex store the conversation content, and if those files are deleted this tool cannot bring them back. It does not recover unsaved work files either.
+
+</details>
+
+<details>
+<summary><b>Q17. Are Codex conversations restored as reliably as Claude ones?</b></summary>
+
+**No.** A window started with `codex resume <ID>` has a certain ID, but for a window started with plain `codex` the keeper **estimates** it from the conversation files and the screen. If it cannot decide, it does not record it. If an older ID is still recorded, **an older conversation may open.** Check important Codex conversations yourself before rebooting.
+
+</details>
+
+<details>
+<summary><b>Q18. If I download from GitHub, do I get every feature in this document?</b></summary>
+
+This document describes **1.2.0**. If you already installed it, update the plugin to 1.2.0 and then run `install.ps1 -RestartKeeper` again so that the installed program changes. You can check the downloaded version in the file `plugins\herdr-session-keeper\payload\VERSION`.
+
+</details>
+
 ---
 
 ## 18. Legal, copyright, license and commercial use
@@ -1019,17 +1081,19 @@ No. A **folder that already holds other files**, such as a documents folder, or 
 - Patents: contributors grant a patent license, but if you start patent litigation over this software, that patent license ends (section 3 of the license).
 - **Commercial use**: allowed if you follow the conditions above. However, the terms and licenses of what is used together — Herdr, Claude Code, Codex, etc. — are separate and must be checked individually ([18.2](#182-herdr--apache-license-20-confirmed-from-the-installed-files), [18.3](#183-programs-and-services-used-together)).
 - No warranty, limited liability: this software is provided **"AS IS"** and does not guarantee operation, data preservation or fitness for a particular purpose (sections 7 and 8 of the license). The interpretation above is for reference; the text of `LICENSE` is the authority.
-- **Checking the `LICENSE` text**: on 2026-11-26 it was compared line by line with the official text of the Apache Software Foundation (`https://www.apache.org/licenses/LICENSE-2.0.txt`). The only difference is one copyright line in the closing notice (`Copyright [yyyy] [name of copyright owner]` filled in as `Copyright 2026 SoDam AI Studio`). The license text itself was not edited.
-- **`NOTICE` file**: there is none at present. Section 4(d) of Apache 2.0 only requires you to keep the content of a `NOTICE` file **if a distribution has one**, so it is not needed now. This repository contains no image, font, video or audio files and no external-package dependency files, and no one else's copyright notice was found in the source (confirmed). If you later add someone else's code or material, you must judge again whether a `NOTICE` is needed.
+- **Checking the `LICENSE` text**: on 2026-11-26 it was compared line by line with the official text of the Apache Software Foundation (`https://www.apache.org/licenses/LICENSE-2.0.txt`). The only difference is one copyright line in the closing notice (`Copyright [yyyy] [name of copyright owner]` filled in as `Copyright 2026 SoDam AI Studio`). The license text itself was not edited. Compared again on 2026-11-30: of 201 lines, that copyright line is the only one that differs.
+- **`NOTICE` file**: there is none at present. Section 4(d) of Apache 2.0 only requires you to keep the content of a `NOTICE` file **if a distribution has one**, so it is not needed now. This repository contains no image, font, video or audio files and no external-package dependency files, and no one else's copyright notice was found in the source (confirmed on the **public repository** on 2026-11-26. Backups and work records in the development folder are not part of the distribution and were not covered. On 2026-11-30 the product code in the development folder (top-level `.ps1`, `lib`, the mod and `kit-src`) was searched for third-party copyright or license markers, with 0 hits. This is only a search result, not a guarantee that there is no rights issue). If you later add someone else's code or material, you must judge again whether a `NOTICE` is needed.
 - **Source file headers**: no copyright header is attached to each source file. Apache 2.0 recommends headers but does not require them.
 - **Contributions (Pull Requests)**: unless stated otherwise, a contribution sent to this repository is treated as provided under the same license, according to section 5 of Apache 2.0.
 
 ### 18.2 Herdr — Apache License 2.0 (confirmed from the installed files)
 
-- The `LICENSE` in the installed Herdr folder is the **Apache License 2.0** (confirmed). `THIRD-PARTY-NOTICES` is also there.
+- The `LICENSE` in the installed Herdr folder is the **Apache License 2.0** (confirmed, and confirmed again on the installed herdr-app 0.1.18 on 2026-11-30). `THIRD-PARTY-NOTICES` is also there.
 - This kit **contains no Herdr program files** (confirmed: no Herdr executable in the kit's file list). So handing out this tool is not redistributing Herdr.
 - The app-update feature only moves the new-version files that **Herdr itself downloaded** into the install folder and does not change their content (checked equal by SHA256).
 - Herdr contains fonts (OFL family), icons and other open-source components, each with its own license (for example the `THIRD-PARTY-NOTICES` list in the install folder shows file names such as `CC-BY-SA-3.0`, `OFL` and `Unicode`). **If you want to use or redistribute Herdr commercially, check the terms in Herdr's LICENSE and THIRD-PARTY-NOTICES yourself.** This document does not summarize those terms.
+- **Components used by the screen mod**: the Session Keeper window (`herdr-mod`) imports `gpui-kit`, `gpui-base` and `herdr`. These are **provided by Herdr at run time and are not included in this kit.** The `THIRD-PARTY-NOTICES` of the installed Herdr lists `gpui-base` and `gpui-shell` 0.7.1 (`github.com/longbridge/gpui-kit`), and Apache license files appear in the list of input files of that notice (confirmed 2026-11-30). This document has not reviewed the terms of each component.
+- The file **`gpui-kit.d.ts` that Herdr generates automatically** in the mod folder is not a file of this project. As its header says, it is not uploaded to the repository (excluded by `.gitignore`); do not include it in anything you distribute. The license shown for the `herdrdev/herdr` repository on GitHub is also Apache-2.0 (confirmed 2026-11-30).
 
 ### 18.3 Programs and services used together
 
@@ -1037,8 +1101,9 @@ No. A **folder that already holds other files**, such as a documents folder, or 
 |---|---|
 | Claude Code (Anthropic) | This tool only **reads the record files** Claude Code leaves and runs `claude --resume`. **The terms of use are Anthropic's and may change.** This tool does not guarantee conformity with the terms. |
 | Codex (OpenAI) | Same as above. It only **reads** conversation files (SQLite · rollout). OpenAI's terms apply. |
-| Node.js | A separately installed program. The license of the Node.js you installed applies (this document did not check and write down its content). |
+| Node.js | A separately installed program that is **not included in this kit.** In the official Node.js `LICENSE` (checked 2026-11-30), Node.js itself has an MIT-style permission notice, and the externally maintained libraries it includes have their own licenses. The install folder on the development PC had no `LICENSE` file. If you bundle Node.js in your distribution, check all of it yourself. |
 | Windows · PowerShell | Microsoft's licenses apply. |
+| GitHub | A service used to download, publish and distribute. GitHub's terms apply (this document has not reviewed them). |
 
 ### 18.4 Trademarks
 
@@ -1056,8 +1121,17 @@ Names such as Herdr, Claude, Claude Code, Anthropic, Codex, OpenAI, Node.js, Win
 3. Are **this-PC-only files excluded** — `session-map.json`, logs, restore results, role tables, approval records, etc. (the kit build checks this, but uploading the **whole project folder** would include them)?
 4. Are the trademark and terms notices for Herdr, Claude, Codex etc. accurate?
 5. Has the owner checked the AI-generated parts and the copyright holder notice (`SoDam AI Studio`) ([18.8](#188-caution-about-ai-generated-content))?
+6. Have you added no new external packages, images, fonts, video or audio (checked 2026-11-30: neither the development folder nor the public repository has dependency list files or such files)? If you did, have you checked their licenses and judged whether a `NOTICE` is needed?
+7. Are there no names of other work, client information, `gpui-kit.d.ts` or personal e-mail addresses in what you distribute (checked 2026-11-30: 0 hits when the public files, a freshly built kit and the four READMEs were compared with 45 other workspace names on the development PC; all commit e-mails in the public repository are `noreply`)?
 
 ### 18.7 Plain-language summary
+
+| The questions people ask most | Short answer |
+|---|---|
+| How far can I use it? | Using, copying, changing and redistributing are possible if you follow the conditions of `LICENSE` |
+| May I use it to make money? | **The license of this project allows it.** The terms of the programs and AI services used with it are separate and must be checked separately |
+| What must I check myself? | AI service plans and usage policies, the terms of Herdr and its components, rights to any material you add, and trademark conflicts of names |
+| What must I not do? | Remove license or copyright notices, pretend to be an official or affiliated product, install on another person's PC without consent, or publish records that contain conversation IDs |
 
 Below is the `LICENSE` (Apache License 2.0) in plain words. No legal effect is guaranteed, and the text of `LICENSE` is the authority.
 
@@ -1068,6 +1142,8 @@ Below is the `LICENSE` (Apache License 2.0) in plain words. No legal effect is g
 | Modify and use | Yes | Mark the files you changed as changed (section 4) |
 | Copy to my own repository (fork) or hand out for free | Yes | Provide a copy of `LICENSE`, keep copyright and attribution notices, and keep the `NOTICE` content if one appears |
 | Sell it, put it in a paid service, use it for company work, deliver it to a client | This project's license **allows** it | Follow the conditions above and check the terms of the services used together. **A lawyer's review is recommended for contracts and deliveries** |
+| Use this tool while running my own service or business system | The license of this project **allows** it | The tool was made for one person's Windows PC and has **not been tested** as a service used by many people. Personal-data handling and terms need expert review |
+| Distribute my changed version under another name | Yes | Keep the original copyright and license notices and state that you changed it. Do not suggest that the original author guarantees it, and check trademark issues of the new name yourself |
 | Use in teaching material or lectures | Yes | State the project name and license |
 | Use the name or logo as the name of my own product | **Not permitted** (section 6) | You need separate permission from the rights holder |
 
@@ -1088,21 +1164,25 @@ Below is the `LICENSE` (Apache License 2.0) in plain words. No legal effect is g
 
 ### 18.8 Caution about AI-generated content
 
-- The code and documents of this project were written with the help of AI (Claude Code, Anthropic) (confirmed: the Git commit messages contain 20 co-author marks).
+- The code and documents of this project were written with the help of AI (Claude Code, Anthropic) (checked 2026-11-30, before adding 1.2.0: 32 of the 36 commits in the public repository carry an AI co-author line). Another AI tool (OpenAI Codex) was also used for part of the reviews.
 - Who owns the copyright of AI-generated output, and whether it is protected at all, differs by country and case and is **uncertain**. This document guarantees no conclusion, and **legal/expert review is needed**.
 - Whether the copyright holder notice (`SoDam AI Studio`) matches the real legal rights holder must be checked by the project owner.
 - No one else's copyright notice was found in the source, but that is **not a guarantee that all code is original**. Before delivering or selling this project's code or documents commercially, check yourself ① the source ② the possibility of infringement from resembling existing works ③ whether commercial use is allowed. The same applies when you add images, documents or translations made with AI.
-- The conversation IDs and folder names in the test files are test values. The 34 real session IDs of this PC were searched for in the repository and in the Git history and found 0 times (the Git history was a sample of 40).
-- **Items that need expert review**: ① the ownership of AI-generated output ② whether the copyright holder notice matches the real legal entity ③ whether commercial use and automatic execution are allowed under the terms of Anthropic, OpenAI and Herdr ④ the wording of paid delivery or service contracts ⑤ responsibility for personal-data handling when installing on someone else's or a company PC.
+- The conversation IDs and folder names in the test files are test values. The 34 real session IDs of this PC were searched for in the repository and in the Git history and found 0 times (the Git history was a sample of 40). Checked 2026-11-30: 6 published test files contain 27 **example paths that include the real account folder name of the development PC**. The owner should decide whether to keep them.
+- **Items that need expert review**: ① the ownership of AI-generated output ② whether the copyright holder notice matches the real legal entity ③ whether commercial use and automatic execution are allowed under the terms of Anthropic, OpenAI and Herdr ④ the wording of paid delivery or service contracts ⑤ responsibility for personal-data handling when installing on someone else's or a company PC. ⑥ distribution conditions of screen code that imports components provided by Herdr ⑦ whether the project or product name conflicts with a trademark (**no trademark search was done**).
 
 ---
 
 ## 19. Verification status and known limits
 
-### 19.1 What was confirmed (updated 2026-11-26, development PC)
+### 19.1 What was confirmed (updated 2026-11-30, development PC)
 
 | Item | Result |
 |---|---|
+| Full tests of the 1.2.0 candidate (2026-11-30) | 25 suites run one by one in a separate copy: **769 checks passed, 0 failed**. In the first run 2 checks of the document suite failed because the HTML had not been rebuilt yet; after rebuilding, that suite was run again and passed. Parts that open the real Codex conversation database were switched off |
+| Conversation list speed | The limit (fastest run 4 seconds or less) was met in this run. On 2026-11-29 it was exceeded several times depending on the PC state, and **the cause is not solved** |
+| Reproducing the defects fixed in 1.2.0 | For the ID format check, duplicate Codex opening and the status file left by uninstall, **the tests were confirmed to fail before the fix.** A real duplicate opening or a real command execution was not reproduced |
+| Secret and conversation-ID check (2026-11-29 to 30) | 0 hits of a defined set of secret patterns in the public files, the whole Git history and a freshly built kit; 0 hits when compared with 48 real conversation IDs. Most rows below refer to the **public version as of 2026-11-26 or earlier** |
 | Full regression tests | **All 22 suites passed** (2026-11-20, run in order in the foreground; run in full again on the development PC on 2026-11-26, and all 694 checks passed). Two earlier full runs the same day failed one check in the "auto-start rule" suite; it was measured to coincide with another program's tests briefly starting app processes (not a keeper behavior problem), and it passed again after the test was fixed. Contract, window logic, robustness, Codex, restore, auto-start rule, install, shortcut, security, app update, etc. |
 | Install kit tests | 52 passed (temporary folder, temporary task name, Korean/space paths; check, conflict refusal, install, reinstall, uninstall, refusing a wrong install folder, keeping other files on `-RemoveData`) |
 | Shortcut tests | 54 passed (change, reset, remove; refusing clashes, bad keys and special input; read-only file, empty `global`, parallel runs, backup; fake `keys.json` only) |
@@ -1110,7 +1190,7 @@ Below is the `LICENSE` (Apache License 2.0) in plain words. No legal effect is g
 | Real Herdr window | Opened the real window with `herdr-app do mod.open` and `herdr-app shot` and **confirmed the Restore-pending tab by screenshot** (layout fine, 0 Herdr errors) |
 | Marketplace format check | `claude plugin validate` passed (only a "no author information" warning) |
 | App update | Fake-app tests + confirmed on a separate test Herdr + the development PC's real Herdr replaced and restarted from 0.1.14→0.1.15 (26 terminals kept) |
-| Secret / personal-path scan | 0 hits in the kit's 28 files. Also no secrets, personal e-mail or forbidden files in the whole repository of 90 files and the 24 commits of the Git history as of the 2026-11-26 check (all branches and tags); only two things are flagged: the fake example path `C:\Users\myname` used in the glossary, and 1 detection rule that the kit build tool `build-kit.mjs` itself holds to find personal traces (neither is a real exposure). On 2026-11-26 the 6 record and log files of the development PC were also scanned for key, token, password and private-key patterns, with 0 hits (these files are not uploaded to Git) |
+| Secret / personal-path scan | 0 hits in the kit's 28 files. Also no secrets, personal e-mail or forbidden files in the whole repository of 90 files and the 24 commits of the Git history as of the 2026-11-26 check (all branches and tags); only two things are flagged: the fake example path `C:\Users\myname` used in the glossary, and 1 detection rule that the kit build tool `build-kit.mjs` itself holds to find personal traces (neither is a real exposure. **Correction 2026-11-30**: this description was incomplete. 6 published test files also contain 27 **example paths that include the real account folder name of the development PC**. They are not conversation IDs or secrets). On 2026-11-26 the 6 record and log files of the development PC were also scanned for key, token, password and private-key patterns, with 0 hits (these files are not uploaded to Git) |
 
 ### 19.2 What could not be confirmed (unverified / not run)
 
@@ -1120,14 +1200,15 @@ Below is the `LICENSE` (Apache License 2.0) in plain words. No legal effect is g
 - **Button clicks and broken layouts (responsive) in the Session Keeper window**: the Restore-pending tab was confirmed by a real window screenshot, but the **shortcut panel, the Open-windows and Dead-sessions tabs, the button click behavior and narrow windows (a line with many chips may be cut off) are unverified**.
 - **Real installation of the launcher/shortcuts**: not run (only one check with temporary shortcuts).
 - **Codex screen matching**: only fake-data tests. Unverified on a real Codex window.
-- **"Restore all" after a real reboot**: **on the development PC all 3 real reboots were judged a pass** (most recent 2026-11-22: 29 of the 29 windows recorded before the reboot were restored, 0 failures). **Unverified on another PC**.
+- **"Restore all" after a real reboot**: **on the development PC all 3 real reboots were judged a pass** (most recent 2026-11-22: 29 of the 29 windows recorded before the reboot were restored, 0 failures). **Unverified on another PC**. ⚠ Those 3 reboots used the **code before the 1.2.0 changes**. Recovery after a real reboot with the 1.2.0 code is **unverified**.
 - **Restoring through `codex resume`**: not confirmed by a real reboot test (the empty-shell typing and new-tab paths were confirmed with an isolated Herdr restart test).
 - **Whether the update process dies together with the window closing**: not settled (even if it dies, the keeper starts the app instead after 20 seconds).
 - **Intermittent test failure**: on 2026-11-20 the "auto-start rule" test sometimes failed when it overlapped with another program's tests (it counted app processes once; fixed), and I could not deliberately reproduce it with the old method. The 2026-11-16 intermittent failure of the fake-app new-window test has an unconfirmed cause (it is a fake program for tests and unrelated to the real Herdr). During the 2026-11-26 full run the "app update" suite failed intermittently twice, but it did not reproduce in a standalone run (26/26) or in 3 re-runs under CPU load (all 26/26); the cause is **presumed** to be a fixed 0.8-second wait, so it now checks the real state for up to 10 seconds. A wrongly displayed summary line of the "old pid reuse" test was fixed the same day (the checks themselves are unchanged). The fixes to these two test files are included in this repository's test files (`tests\appupdate.test.ps1`, `tests\pidreuse.test.ps1`), and running them directly in this repository passed 26/26 and 11/11 respectively. **While testing kit 1.1.4 on 2026-11-26 the "install kit" suite failed intermittently, and the cause is unverified.** In 2 full runs and 4 standalone runs, 1 to 4 of the 57 checks failed (the install folder was left after uninstalling with `-RemoveData` and the following fresh-install and re-install checks failed; once the check that a changed shortcut is kept on re-install failed). There were also several runs of the same code that passed 57/57. In the last full run (only logging that records the moment of failure was added; the checks were the same) all 22 suites passed, but the failure did not reappear then, so the cause was not captured. Because the program files are the same as 1.1.3, the possibility that the same thing rarely happens in 1.1.3 cannot be ruled out. If the install folder is still there after uninstalling, check what is inside it.
-- **Keeper log line `루프 오류(계속 진행): null 값 식에서 메서드를 호출할 수 없습니다` (loop error, continuing: cannot call a method on a null value)**: as of 2026-11-26 it has been logged 32 times in total (6 short bursts), the last on 2026-11-24 16:49:29. Each time the keeper logged the error and kept running, the records were preserved, and later restores were normal. However the log does not record the line number where the error occurred, so the **cause is unverified**.
+- **Keeper log line `루프 오류(계속 진행): null 값 식에서 메서드를 호출할 수 없습니다` (loop error, continuing: cannot call a method on a null value)**: as of 2026-11-26 it has been logged 32 times in total (6 short bursts), the last on 2026-11-24 16:49:29. Each time the keeper logged the error and kept running, the records were preserved, and later restores were normal. However the log does not record the line number where the error occurred, so the **cause is unverified**. From 1.2.0 on, the file name and line number of the error are recorded. In the log checked from the keeper replacement at 12:08 on 2026-11-29 until around midnight of 11-30, there were 0 occurrences.
 - **Whether Herdr recognizes a changed shortcut immediately**: unverified (if not, close and reopen Herdr).
 - **Folder permissions**: if you install on a place such as drive D: with `-InstallDir`, the folder may be writable by "all users". The default location (`%LOCALAPPDATA%`) is current-user only ([15.4](#154-security-cautions)).
 - lint / type check / build / e2e / browser tests: **not run**, because this project has no such tools.
+- **Not done in the 2026-11-29 to 30 review**: tests with the real Codex conversation database, reproducing a real duplicate opening, end-to-end user-flow tests, visual check of the Session Keeper window, direct command-line bypass tests (blocked by a safety guard and not worked around), independent review of the 1.2.0 security and bug fixes by another AI or person, a formal security conformance assessment (OWASP ASVS was used only as a reference), and review by a lawyer.
 
 ### 19.3 Known limits
 
@@ -1138,6 +1219,8 @@ Below is the `LICENSE` (Apache License 2.0) in plain words. No legal effect is g
 - Closing 6 or more windows on purpose at once may look like an accident.
 - The **App update** and **Automatic update** buttons of the Session Keeper window are close together, so a mis-click is possible.
 - While a long restore is running, the check record (heartbeat) is not refreshed, so a log may show the watchdog starting a helper keeper that then exits immediately (observed twice, harmless).
+- For a window started with plain `codex`, the conversation ID may be an **estimate** or may not be recorded (see [FAQ Q17](#17-faq)).
+- Even when the recognized count in the record stage equals the window count, **it does not mean everything will be restored.**
 
 ---
 
@@ -1159,7 +1242,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File plugins\herdr-session-keeper
 
 It does not touch the Herdr app, terminals, other mods or Claude/Codex conversation records.
 
-**Good to know**: the uninstall tool `uninstall.ps1` is not copied into the install folder; it is in `plugins\herdr-session-keeper\` of the kit folder (if you installed through the marketplace, under the Claude Code settings folder at `plugins\cache\herdr-session-keeper-market\herdr-session-keeper\<version>\`). A default uninstall (without `-RemoveData`) also deletes `_backup\` (the backup for rolling back an app update) and `lib\`, so if you might need to roll back, copy `_backup\<time>\` somewhere else before uninstalling. `shortcut-backup\` is deleted only with `-RemoveData`. Even if you changed the shortcut, all Session Keeper binding lines (`mod.open:session-keeper`) are removed.
+**Good to know**: the uninstall tool `uninstall.ps1` is not copied into the install folder; it is in `plugins\herdr-session-keeper\` of the kit folder (if you installed through the marketplace, under the Claude Code settings folder at `plugins\cache\herdr-session-keeper-market\herdr-session-keeper\<version>\`). A default uninstall (without `-RemoveData`) also deletes `_backup\` (the backup for rolling back an app update) and `lib\`, so if you might need to roll back, copy `_backup\<time>\` somewhere else before uninstalling. `shortcut-backup\` is deleted only with `-RemoveData`. Even if you changed the shortcut, all Session Keeper binding lines (`mod.open:session-keeper`) are removed. From 1.2.0, `-RemoveData` also deletes `keeper-health.json`. In 1.1.4 or earlier this file can make the install folder remain, so check the contents of a remaining folder and clean it up yourself.
 
 ### 20.2 Rolling back individual parts
 

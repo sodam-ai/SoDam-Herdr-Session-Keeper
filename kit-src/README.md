@@ -64,3 +64,16 @@ powershell -NoProfile -ExecutionPolicy Bypass -File plugins\herdr-session-keeper
 - Windows 전용. Herdr 가 아직 없는 PC 에서는 설치가 멈춥니다(먼저 Herdr 설치·실행).
 - 업데이트 때 새 버전에서 빠진 옛 파일은 지워지지 않습니다.
 - 다른 PC 에서의 설치는 아직 실제로 해 본 적이 없습니다(만든 PC 에서 임시 폴더로 설치·제거를 시험).
+
+## 라이선스·저작권·상업적 용도 (License)
+
+> 참고용이며 법적 효력을 보장하지 않습니다. 배포·판매·납품 전에는 변호사 확인을 권장합니다. 기준은 함께 들어 있는 `LICENSE` 본문입니다.
+
+- **라이선스**: Apache License 2.0 · `Copyright 2026 SoDam AI Studio`
+- **가능**: 사용·복사·수정·재배포·상업적 사용. 다시 나눠 줄 때는 `LICENSE` 사본을 함께 주고, 저작권·출처 표시를 유지하며, 고친 파일에는 고쳤다는 표시를 남깁니다.
+- **허락되지 않음**: 이름·로고를 상표처럼 사용(6조). Herdr·Anthropic·OpenAI 의 공식 제품이나 제휴 도구인 것처럼 표시하지 마세요.
+- **보증 없음·책임 제한**: 있는 그대로("AS IS") 제공하며 작동과 데이터 보존을 보증하지 않습니다(7·8조).
+- **따로 확인**: Herdr 와 그 부품, Claude Code·Codex, Node.js 는 각자의 라이선스·약관·요금제를 따릅니다. 이 꾸러미에는 그 프로그램들이 들어 있지 않습니다.
+- **AI 생성물**: 코드와 문서는 AI 의 도움을 받아 작성했습니다. 상업적으로 쓰기 전에 출처·저작권·유사 저작물 침해 가능성을 직접 확인하세요(전문가 검토 필요).
+
+**English**: Licensed under the Apache License 2.0, Copyright 2026 SoDam AI Studio. Use, copying, modification, redistribution and commercial use are permitted under the conditions of the `LICENSE` file (include a copy, keep notices, mark changed files). No trademark rights are granted. Provided "AS IS" without warranty. Herdr and its components, Claude Code, Codex and Node.js have their own licenses, terms and plans and are not included. The code and documents were written with AI assistance; check origin, copyright and possible similarity to existing works before commercial use. This is general information, not legal advice; have a lawyer review it before selling or delivering.
